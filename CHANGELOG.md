@@ -7,6 +7,45 @@ section beneath it is what CI publishes to the updater — see
 Releases before 2.4.0 are on GitHub:
 https://github.com/InvoiceShelf/InvoiceShelf/releases
 
+## 2.4.9 - 2026-12-05
+
+A security release with three fixes for installs that hold more than one company or let untrusted members upload an avatar. **Upgrade every 2.x install.**
+
+### Security
+
+- A request could name another company's records by id: an invoice, estimate or recurring invoice billed to another company's customer, an expense with another company's customer, category or payment method, a document line with another company's item or tax type, an item with another company's unit. The record was stored on the document and shown back in full, so any member who could create documents could read the customers of every other company on the installation. Every such id must now belong to the active company. GHSA-mr8h, GHSA-726c (#1013)
+- The user search behind adding a member searched every user on the installation by email, so the owner of any company could look up the name, email and phone of users in other companies. It now searches only the members of the active company. GHSA-h858 (#1013)
+- An avatar whose content looked like an image but whose name ended in `.html` passed the upload check and was stored under that name, so it was served from your own domain as a page that ran script. Uploaded avatars and expense receipts are now stored under the extension of what the file is, and a name that a browser would run as a page (`.html`, `.svg`, `.js`, `.php` and the like) is never kept. GHSA-fh4r (#1013)
+
+### Upgrade notes
+
+- No migrations.
+- Documents that already point at another company's records keep them. Files already uploaded keep their names.
+
+Docker: `invoiceshelf/invoiceshelf:2.4.9` (also `:2.4`, `:2` and `:latest`).
+
+## 2.4.8 - 2026-11-22
+
+A security release with two fixes for installs that hold more than one company, and a fix to amounts due after a payment is deleted.
+
+### Security
+
+- A user who belongs to two companies could use the role they hold in one on the records of the other, by acting in the first company while addressing a record of the second. Someone with view-only access to a company could, for example, change the status of its invoices. Roles now apply only inside the company that granted them. Installs with a single company, or where every user has one company, were not affected. (#995)
+- The one-time exchange-rate update for documents created before documents carried an exchange rate changed every company's documents in the chosen currency, not only the active company's, and also documents that already had a rate. The owner of any company could start it again through company settings. It now changes only the active company's documents that have no rate, and company settings can no longer start it again. Only amounts in the company's currency were affected (dashboard, reports, customer balances), never document totals. Installs with a single company were not affected by the first part. (#1001)
+
+### Fixes
+
+- Deleting a payment restored the invoice's amount due but not its amount due in the company's currency, so the dashboard and customer balances still counted the deleted payment as owed. (#983, fixes #978)
+
+### Upgrade notes
+
+- No migrations.
+- Invoices that had a payment deleted before this release keep the wrong amount due in the company's currency until a payment is recorded on them or they are saved again.
+
+### Thanks
+
+- @daheym for the amount due fix (#983) and the report (#978).
+
 ## 2.4.7 - 2026-10-21
 
 Moves the Docker image to PHP 8.4.27, which fixes two critical PHP vulnerabilities, and makes recurring invoices generate however the scheduler is run. **Upgrade every Docker install**, and update PHP on manual installs.
