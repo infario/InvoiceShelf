@@ -29,13 +29,13 @@ migration project, not an update.
 After each inbuilt update (rehearse on staging first):
 
 1. Locally: `git fetch upstream --tags`, merge the new tag into
-   `infario/2.4` (`git merge 2.4.8`). Conflicts are expected at most in
+   `infario/2.4` (`git merge 2.4.9`). Conflicts are expected at most in
    the two core files above.
 2. Verify: `php artisan test --compact --filter=WhatsappShareSettingsTest`
    plus the invoice suite, then `pnpm build`.
 3. Generate the upload list against the **new** tag — never from memory,
    never reuse files built against the old version:
-   `git diff --name-only 2.4.8..infario/2.4`
+   `git diff --name-only 2.4.9..infario/2.4`
 4. Upload the changed runtime files plus the **full** regenerated
    `public/build/` directory (Vite manifest + hashed chunks must match;
    never cherry-pick chunks). `Modules/` needs no re-upload unless the
