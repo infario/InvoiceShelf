@@ -88,9 +88,7 @@
               :invalid="v$.currentPayment.customer_id.$error"
               :placeholder="$t('customers.select_a_customer')"
               show-action
-              @update:modelValue="
-                selectNewCustomer(paymentStore.currentPayment.customer_id)
-              "
+              @update:modelValue="selectNewCustomer"
             />
           </BaseInputGroup>
 
@@ -305,6 +303,7 @@ let isSaving = ref(false)
 let isLoadingInvoices = ref(false)
 let invoiceList = ref([])
 const selectedInvoice = ref(null)
+const lastCustomerId = ref(null)
 
 const paymentValidationScope = 'newEstimate'
 
@@ -404,14 +403,28 @@ function onSelectNote(data) {
 
 async function setInvoiceFromUrl() {
   let res = await invoiceStore.fetchInvoice(route?.params?.id)
+  const invoice = res.data.data
 
-  paymentStore.currentPayment.customer_id = res.data.data.customer.id
-  paymentStore.currentPayment.invoice_id = res.data.data.id
+  customerStore.editCustomer = invoice.customer
+  lastCustomerId.value = invoice.customer.id
+  paymentStore.currentPayment.customer_id = invoice.customer.id
+  paymentStore.currentPayment.invoice_id = invoice.id
+
+  if (!invoiceList.value.find((inv) => inv.id === invoice.id)) {
+    invoiceList.value = [invoice, ...invoiceList.value]
+  }
+  selectedInvoice.value = invoice
+  paymentStore.currentPayment.maxPayableAmount = invoice.due_amount
+  amount.value = invoice.due_amount / 100
 }
 
 async function onSelectInvoice(id) {
   if (id) {
     selectedInvoice.value = invoiceList.value.find((inv) => inv.id === id)
+
+    if (!selectedInvoice.value) {
+      return
+    }
 
     amount.value = selectedInvoice.value.due_amount / 100
     paymentStore.currentPayment.maxPayableAmount =
@@ -446,9 +459,8 @@ function onCustomerChange(customer_id) {
           paymentStore.currentPayment.selectedCustomer = res2.data.data
           paymentStore.currentPayment.customer = res2.data.data
           paymentStore.currentPayment.currency = res2.data.data.currency
-          if(isEdit.value && !customerStore.editCustomer && paymentStore.currentPayment.customer_id) {
-            customerStore.editCustomer = res2.data.data
-          }
+          customerStore.editCustomer = res2.data.data
+          lastCustomerId.value = res2.data.data.id
         }
 
         if (paymentStore.currentPayment.invoice_id) {
@@ -456,12 +468,17 @@ function onCustomerChange(customer_id) {
             (inv) => inv.id === paymentStore.currentPayment.invoice_id
           )
 
-          paymentStore.currentPayment.maxPayableAmount =
-            selectedInvoice.value.due_amount +
-            paymentStore.currentPayment.amount
+          if (selectedInvoice.value) {
+            // Edit keeps the already-paid amount in the cap; create must not
+            // add amount on top of due or max becomes 2× due after prefill.
+            paymentStore.currentPayment.maxPayableAmount = isEdit.value
+              ? selectedInvoice.value.due_amount +
+                paymentStore.currentPayment.amount
+              : selectedInvoice.value.due_amount
 
-          if (amount.value === 0) {
-            amount.value = selectedInvoice.value.due_amount / 100
+            if (amount.value === 0) {
+              amount.value = selectedInvoice.value.due_amount / 100
+            }
           }
         }
 
@@ -486,6 +503,7 @@ onBeforeUnmount(() => {
   paymentStore.resetCurrentPayment()
   invoiceList.value = []
   customerStore.editCustomer = null
+  lastCustomerId.value = null
 })
 
 async function submitPaymentData() {
@@ -517,6 +535,19 @@ async function submitPaymentData() {
 }
 
 function selectNewCustomer(id) {
+  if (!id) {
+    return
+  }
+
+  // Compare against lastCustomerId — store customer_id is already the new
+  // value when this handler runs from @update:modelValue.
+  if (
+    String(id) === String(lastCustomerId.value) &&
+    paymentStore.currentPayment.invoice_id
+  ) {
+    return
+  }
+
   let params = {
     userId: id,
   }
@@ -526,6 +557,8 @@ function selectNewCustomer(id) {
   paymentStore.currentPayment.invoice_id = selectedInvoice.value = null
   paymentStore.currentPayment.amount = 0
   invoiceList.value = []
+  customerStore.editCustomer = null
+  lastCustomerId.value = id
   paymentStore.getNextNumber(params, true)
 }
 </script>
